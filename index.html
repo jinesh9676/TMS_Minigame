@@ -1,0 +1,250 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <title>Transport Treasure Hunt</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+</head>
+<body class="container mt-4">
+    <h2>🚦 Transport Treasure Hunt</h2>
+
+    <!-- 🎯 Rules of the Game -->
+    <div class="alert alert-warning mt-3">
+        <h4>📘 Rules of the Game</h4>
+        <ul>
+            <li>Enter your player name before starting.</li>
+            <li>You will be shown a random transport-related clue.</li>
+            <li>Type your answer in the box and submit.</li>
+            <li>Correct answers give +1 point (highest score of the day is kept).</li>
+            <li>Wrong answers give 0 points but are recorded in your history.</li>
+            <li>Leaderboard shows one row per player per day with ranks.</li>
+            <li>Top 3 players are awarded 🥇 🥈 🥉 medals.</li>
+        </ul>
+    </div>
+
+    <!-- Player Name -->
+    <div class="mb-3">
+        <label>Player Name:</label>
+        <input type="text" id="playerName" class="form-control" />
+    </div>
+
+    <!-- Start Button -->
+    <button class="btn btn-primary" onclick="startRound()">Start Round</button>
+
+    <!-- Clue Box -->
+    <div id="clueBox" class="alert alert-info mt-3" style="display:none"></div>
+
+    <!-- Answer Section -->
+    <div class="mt-3">
+        <input type="text" id="answer" placeholder="Your answer" class="form-control" />
+        <button class="btn btn-success mt-2" onclick="submitAnswer()">Submit Answer</button>
+        <button class="btn btn-secondary mt-2" id="nextPlayerBtn" style="display:none" onclick="nextPlayer()">Next Player</button>
+    </div>
+
+    <!-- Wrong Answers for Current Player -->
+    <div id="wrongAnswersSection" style="display:none;">
+        <h3 class="mt-4">❌ Your Wrong Answers</h3>
+        <ul id="wrongAnswers" class="list-group"></ul>
+    </div>
+
+    <!-- Leaderboard -->
+    <h3 class="mt-4">🏆 Leaderboard</h3>
+    <div style="max-height:300px; overflow-y:auto;">
+        <table class="table table-bordered" id="leaderboard">
+            <thead>
+                <tr>
+                    <th>Rank</th>
+                    <th>Date</th>
+                    <th>Player</th>
+                    <th>Score</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+            <tfoot>
+                <tr class="table-secondary">
+                    <td colspan="3"><b>Total</b></td>
+                    <td id="totalScore"></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <!-- Game History -->
+    <h3 class="mt-4">📜 Game History (All Players)</h3>
+    <div class="mb-2">
+        <label for="filterDate">Filter by Date:</label>
+        <input type="date" id="filterDate" onchange="loadLeaderboard()" />
+    </div>
+    <table class="table table-striped" id="historyTable">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Player</th>
+                <th>Score</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <!-- Blog / FAQ Section (Moved to Last) -->
+    <h3 class="mt-4">📝 Blog / FAQ</h3>
+    <div class="accordion" id="faqAccordion">
+        <div class="accordion-item">
+            <h2 class="accordion-header">
+                <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#q1">
+                    How many clues are there?
+                </button>
+            </h2>
+            <div id="q1" class="accordion-collapse collapse show" data-bs-parent="#faqAccordion">
+                <div class="accordion-body">
+                    Currently, there are 50 unique transport-related clues.
+                </div>
+            </div>
+        </div>
+
+        <div class="accordion-item">
+            <h2 class="accordion-header">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q2">
+                    How is the score calculated?
+                </button>
+            </h2>
+            <div id="q2" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                <div class="accordion-body">
+                    Each correct answer adds +1 point. Wrong answers do not reduce your score. Only the highest score per day is counted on the leaderboard.
+                </div>
+            </div>
+        </div>
+
+        <div class="accordion-item">
+            <h2 class="accordion-header">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q3">
+                    Can I play again tomorrow?
+                </button>
+            </h2>
+            <div id="q3" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                <div class="accordion-body">
+                    Yes! Game history is stored with dates, so you can track your daily progress.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentClueId = null;
+
+        function startRound() {
+            const player = document.getElementById("playerName").value;
+            if (!player) {
+                alert("Enter player name first!");
+                return;
+            }
+
+            fetch(`/api/game/start?player=${player}`)
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById("clueBox").style.display = "block";
+                    document.getElementById("clueBox").innerText = "Clue: " + data.Question;
+                    currentClueId = data.Id;
+                    document.getElementById("answer").value = "";
+                    document.getElementById("nextPlayerBtn").style.display = "none";
+                });
+        }
+
+        function submitAnswer() {
+            const player = document.getElementById("playerName").value;
+            const answer = document.getElementById("answer").value;
+
+            if (!currentClueId) {
+                alert("Start a round first!");
+                return;
+            }
+
+            fetch("/api/game/submit", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ player: player, clueId: currentClueId, answer: answer })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    alert(data.message);
+
+                    if (!data.success) {
+                        document.getElementById("wrongAnswersSection").style.display = "block";
+                        const wrongList = document.getElementById("wrongAnswers");
+                        const item = document.createElement("li");
+                        item.classList.add("list-group-item");
+                        item.innerText = `Clue #${currentClueId} → Your answer: ${answer} | Correct: ${data.correctAnswers}`;
+                        wrongList.appendChild(item);
+                    }
+
+                    loadLeaderboard();
+
+                    document.getElementById("answer").value = "";
+                    document.getElementById("clueBox").style.display = "none";
+                    currentClueId = null;
+                    document.getElementById("nextPlayerBtn").style.display = "inline-block";
+                });
+        }
+
+        function nextPlayer() {
+            document.getElementById("playerName").value = "";
+            document.getElementById("answer").value = "";
+            document.getElementById("clueBox").style.display = "none";
+            currentClueId = null;
+            document.getElementById("nextPlayerBtn").style.display = "none";
+            document.getElementById("wrongAnswersSection").style.display = "none";
+            document.getElementById("wrongAnswers").innerHTML = "";
+            alert("✅ Ready for next player! Enter a new name and click Start Round.");
+        }
+
+        function loadLeaderboard() {
+            const filterDate = document.getElementById("filterDate").value.DateTime.Today;
+            const currentPlayer = document.getElementById("playerName").value.trim().toLowerCase();
+
+            fetch("/api/leaderboard")
+                .then(res => res.json())
+                .then(data => {
+                    const tbody = document.getElementById("leaderboard").querySelector("tbody");
+                    tbody.innerHTML = "";
+
+                    let total = 0, rank = 1;
+                    let highlightedRow = null;
+
+                    data.Leaderboard.forEach(p => {
+                        if (filterDate) {
+                            const formatted = filterDate.split("-").reverse().join("/");
+                            if (p.Date !== formatted) return;
+                        }
+
+                        const row = tbody.insertRow();
+
+                        // 🏅 Rank
+                        let rankCell = row.insertCell(0);
+                        if (rank === 1) rankCell.innerText = "🥇";
+                        else if (rank === 2) rankCell.innerText = "🥈";
+                        else if (rank === 3) rankCell.innerText = "🥉";
+                        else rankCell.innerText = rank;
+                        rank++;
+
+                        row.insertCell(1).innerText = p.Date;
+                        row.insertCell(2).innerText = p.Player;
+                        row.insertCell(3).innerText = p.TotalScore;
+                        total += p.TotalScore;
+
+                        if (p.Player.toLowerCase() === currentPlayer) {
+                            row.classList.add("table-success");
+                            highlightedRow = row;
+                        }
+                    });
+
+                    document.getElementById("totalScore").innerText = total;
+
+                    if (highlightedRow) {
+                        highlightedRow.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }
+                });
+        }
+
+        loadLeaderboard();
+    </script>
+</body>
+</html>
